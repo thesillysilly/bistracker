@@ -8,6 +8,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Text;
 using Dalamud.Interface;
 using Dalamud.Interface.Components;
+using Dalamud.Interface.ImGuiFileDialog;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 
@@ -28,6 +29,7 @@ public sealed class MainWindow : Window
     public MainWindow(Plugin plugin) : base("BiS Tracker###BisTrackerMain")
     {
         this.plugin = plugin;
+        dataExport = new DataExport(plugin);
         SizeConstraints = new WindowSizeConstraints
         {
             MinimumSize = new Vector2(820, 420),
@@ -56,8 +58,15 @@ public sealed class MainWindow : Window
         }
     }
 
+    private readonly FileDialogManager dialogs = new();
+    private readonly DataExport dataExport;
+    private string dataStatus = string.Empty;
+    private bool importSettings;
+    private string? changelogText;
+
     public override void Draw()
     {
+        dialogs.Draw();
         currentJob = Gear.CurrentJob();
         Gear.Refresh();
 
@@ -92,6 +101,149 @@ public sealed class MainWindow : Window
         {
             DrawOverview();
             ImGui.EndTabItem();
+        }
+
+        if (ImGui.BeginTabItem("Settings###tabSettings"))
+        {
+            using (var child = ImRaii.Child("##settingsScroll", Vector2.Zero, false))
+            {
+                if (child)
+                    DrawSettings();
+            }
+            ImGui.EndTabItem();
+        }
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    private static void Section(string title)
+    {
+        ImGui.Spacing();
+        ImGui.TextColored(Ui.Cyan, title);
+        ImGui.Separator();
+    }
+
+    private void DrawSettings()
+    {
+        Section("About");
+        ImGui.TextUnformatted($"BiS Tracker {DataExport.Version}");
+        ImGui.TextDisabled("Saved data");
+        ImGui.TextWrapped(Plugin.PluginInterface.ConfigFile.FullName);
+        if (ImGui.CollapsingHeader("Changelog"))
+            DrawChangelog();
+
+        Section("Display");
+        bool follow = Config.FollowCurrentJob;
+        if (ImGui.Checkbox("Follow current job", ref follow)) { Config.FollowCurrentJob = follow; lastFollowedJob = string.Empty; Config.Save(); }
+        ImGui.TextDisabled("Opens your current job's page when you change job.");
+
+        bool icons = Config.ShowIcons;
+        if (ImGui.Checkbox("Show item icons", ref icons)) { Config.ShowIcons = icons; Config.Save(); }
+        using (ImRaii.Disabled(!Config.ShowIcons))
+        {
+            float size = Config.IconSize;
+            ImGui.SetNextItemWidth(Ui.Scale(160));
+            if (ImGui.SliderFloat("Item icon size", ref size, 20f, 56f, "%.0f px")) Config.IconSize = size;
+            if (ImGui.IsItemDeactivatedAfterEdit()) Config.Save();
+
+            bool mIcons = Config.ShowMateriaIcons;
+            if (ImGui.Checkbox("Show materia icons", ref mIcons)) { Config.ShowMateriaIcons = mIcons; Config.Save(); }
+        }
+
+        bool onlyChanges = Config.OnlyShowChanges;
+        if (ImGui.Checkbox("Only show slots that need changing", ref onlyChanges)) { Config.OnlyShowChanges = onlyChanges; Config.Save(); }
+
+        Section("Ranking");
+        bool owned = Config.CountOwnedAsEasier;
+        if (ImGui.Checkbox("Items in bags/armoury count as easier", ref owned)) { Config.CountOwnedAsEasier = owned; Config.Save(); }
+        ImGui.TextDisabled("A set needing a piece you already own ranks as easier than one needing a piece you don't have.");
+
+        Section("Glamour Snapshot");
+        var flags = plugin.Flags;
+        ImGui.TextColored(flags.Available ? Ui.Green : Ui.Grey, flags.Available
+            ? "Connected. Flag items puts its red dot on the pieces you still need."
+            : "Not found. Install and enable Glamour Snapshot 1.8.0 or later to flag items.");
+        int flaggedSets = Config.FlaggedSets.Count(id => Config.Entries.Any(e => e.Sets.Any(x => x.Id == id)));
+        ImGui.TextUnformatted($"{flaggedSets} set(s) flagged.");
+        if (flaggedSets > 0)
+        {
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Stop flagging all"))
+            {
+                foreach (var id in Config.FlaggedSets.ToList())
+                    flags.SetFlagged(id, false);
+            }
+        }
+
+        Section("Upgrade routes");
+        var up = Gear.Upgrades;
+        ImGui.TextColored(Ui.Grey, up.IsReady
+            ? $"{up.RouteCount} exchanges found in the game data."
+            : up.Failed ? "Couldn't read the exchange data; using name matching instead." : "Reading the exchange data...");
+
+        Section("Your data");
+        ImGui.TextDisabled("Every job, set and setting in one plain JSON file.");
+        if (ImGui.Button("Export JSON..."))
+            dialogs.SaveFileDialog("Export JSON", ".json", "BisTracker-data", ".json", (ok, path) => Transfer(ok, path, dataExport.ExportJson));
+        ImGui.SameLine();
+        if (ImGui.Button("Import JSON..."))
+            dialogs.OpenFileDialog("Import JSON", ".json", (ok, path) => Transfer(ok, path, p => dataExport.ImportJson(p, importSettings)));
+        ImGui.Checkbox("Also replace my settings when importing", ref importSettings);
+        ImGui.TextDisabled("Importing adds the sets you don't have and skips the ones you already have.");
+        if (dataStatus.Length > 0)
+            ImGui.TextWrapped(dataStatus);
+        ImGui.Spacing();
+    }
+
+    private void Transfer(bool ok, string path, Func<string, string> run)
+    {
+        if (!ok || string.IsNullOrEmpty(path))
+            return;
+        try
+        {
+            dataStatus = run(path);
+        }
+        catch (Exception e)
+        {
+            dataStatus = "That didn't work: " + e.Message;
+            Plugin.Log.Warning(e, "Export/import failed");
+        }
+    }
+
+    /// <summary>Renders the embedded CHANGELOG.md: "## x" as headings, "- " as bullets.</summary>
+    private void DrawChangelog()
+    {
+        changelogText ??= DataExport.Changelog();
+        if (changelogText.Length == 0)
+        {
+            ImGui.TextDisabled("No changelog in this build.");
+            return;
+        }
+
+        foreach (var raw in changelogText.Split('\n'))
+        {
+            string line = raw.TrimEnd('\r');
+            if (line.StartsWith("# ") || line.Trim().Length == 0)
+                continue;
+            string text = line.Replace("**", string.Empty).Replace("`", string.Empty);
+            if (line.StartsWith("## "))
+            {
+                ImGui.Spacing();
+                ImGui.TextColored(Ui.Cyan, text[3..]);
+            }
+            else if (line.TrimStart().StartsWith("- "))
+            {
+                int depth = (line.Length - line.TrimStart().Length) / 2;
+                ImGui.Indent(Ui.Scale(12 * (depth + 1)));
+                ImGui.Bullet();
+                ImGui.SameLine();
+                ImGui.TextWrapped(text.TrimStart()[2..]);
+                ImGui.Unindent(Ui.Scale(12 * (depth + 1)));
+            }
+            else
+            {
+                ImGui.TextWrapped(text);
+            }
         }
     }
 
@@ -152,7 +304,7 @@ public sealed class MainWindow : Window
 
         const ImGuiTableFlags flags = ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg
                                     | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.ScrollY;
-        using var table = ImRaii.Table("##overview", 9, flags, ImGui.GetContentRegionAvail());
+        using var table = ImRaii.Table("##overview", 10, flags, ImGui.GetContentRegionAvail());
         if (!table)
             return;
 
@@ -166,7 +318,10 @@ public sealed class MainWindow : Window
         ImGui.TableSetupColumn("Melds", ImGuiTableColumnFlags.WidthFixed, Ui.Scale(45));
         ImGui.TableSetupColumn("Avg iLvl", ImGuiTableColumnFlags.WidthFixed, Ui.Scale(105));
         ImGui.TableSetupColumn("Flag", ImGuiTableColumnFlags.WidthFixed, Ui.Scale(70));
+        ImGui.TableSetupColumn("##delete", ImGuiTableColumnFlags.WidthFixed, Ui.Scale(30));
         ImGui.TableHeadersRow();
+
+        Guid? deleteSet = null;
 
         // Easiest set per job gets the star, like on the job page.
         var easiest = new Dictionary<string, Guid>();
@@ -239,6 +394,21 @@ public sealed class MainWindow : Window
 
             ImGui.TableNextColumn();
             DrawFlagToggleSmall(set);
+
+            ImGui.TableNextColumn();
+            using (ImRaii.Disabled(!ImGui.GetIO().KeyCtrl))
+            {
+                if (ImGuiComponents.IconButton(FontAwesomeIcon.Trash))
+                    deleteSet = set.Id;
+            }
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("Hold Ctrl to delete this set");
+        }
+
+        if (deleteSet is { } id)
+        {
+            Config.RemoveSet(id);
+            Config.Save();
         }
     }
 
@@ -292,41 +462,6 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.FileImport, "Import"))
             plugin.ImportPanel.Open(selectedJob);
-
-        ImGui.SameLine();
-        if (ImGuiComponents.IconButton(FontAwesomeIcon.Cog))
-            ImGui.OpenPopup("##settings");
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Settings");
-
-        using (var popup = ImRaii.Popup("##settings"))
-        {
-            if (popup)
-            {
-                bool icons = Config.ShowIcons;
-                if (ImGui.Checkbox("Show item icons", ref icons)) { Config.ShowIcons = icons; Config.Save(); }
-
-                using (ImRaii.Disabled(!Config.ShowIcons))
-                {
-                    float size = Config.IconSize;
-                    ImGui.SetNextItemWidth(Ui.Scale(160));
-                    if (ImGui.SliderFloat("Item icon size", ref size, 20f, 56f, "%.0f px")) Config.IconSize = size;
-                    if (ImGui.IsItemDeactivatedAfterEdit()) Config.Save();
-
-                    bool mIcons = Config.ShowMateriaIcons;
-                    if (ImGui.Checkbox("Show materia icons", ref mIcons)) { Config.ShowMateriaIcons = mIcons; Config.Save(); }
-                }
-
-                bool owned = Config.CountOwnedAsEasier;
-                if (ImGui.Checkbox("Items in bags/armoury count as easier", ref owned)) { Config.CountOwnedAsEasier = owned; Config.Save(); }
-
-                ImGui.Separator();
-                var up = Gear.Upgrades;
-                ImGui.TextColored(Ui.Grey, up.IsReady
-                    ? $"Upgrade routes: {up.RouteCount} exchanges indexed"
-                    : up.Failed ? "Upgrade routes: failed to load (using name matching)" : "Upgrade routes: indexing...");
-            }
-        }
 
         ImGui.SameLine();
         if (currentJob.Length > 0)
@@ -554,7 +689,7 @@ public sealed class MainWindow : Window
         {
             if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Trash, $"Remove {entry.Job}"))
             {
-                Config.Entries.Remove(entry);
+                Config.RemoveJob(entry.Job);
                 Config.Save();
                 selectedJob = string.Empty;
             }
@@ -640,7 +775,7 @@ public sealed class MainWindow : Window
 
         if (toDelete != null)
         {
-            entry.Sets.Remove(toDelete);
+            Config.RemoveSet(toDelete.Id);
             Config.Save();
         }
     }

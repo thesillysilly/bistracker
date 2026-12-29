@@ -44,6 +44,14 @@ the Market board and vendor and exchange windows.
 - **Turning it off:** click the button again. Glamour Snapshot's Settings tab also lists every flagged set with a Clear button.
 - **Privacy:** the two plugins talk through local Dalamud IPC on your computer. Nothing goes online.
 
+## Settings and your data
+
+The **Settings** tab holds the display and ranking options, the Glamour Snapshot status and the changelog.
+
+- **Export JSON...** saves every job, set and setting to one file.
+- **Import JSON...** adds the sets from such a file that you don't have yet and skips the rest. Tick "Also replace my settings when importing" to bring the settings over too.
+- Everything stays on your computer. Your data is saved in `%APPDATA%\XIVLauncher\pluginConfigs\BisTracker.json`, and the Settings tab shows the exact path.
+
 ## Commands
 
 | Command | Action |
@@ -81,6 +89,7 @@ BisTracker/
   Services/UpgradeIndex     upgrade routes built from the exchange (SpecialShop) data
   Services/FlagSync         keeps Glamour Snapshot's flags in step with the sets you flagged
   Services/GlamourSnapshotIpc  calls Glamour Snapshot's flag API
+  Services/DataExport       export / import JSON, embedded changelog
   Services/ItemActions      Allagan Tools /moreinfo, copy item name, link in chat
   Windows/MainWindow        filter, entry list, ranking, comparison table
   Windows/ImportPanel       import screen inside the tracker (paste JSON, choose job)

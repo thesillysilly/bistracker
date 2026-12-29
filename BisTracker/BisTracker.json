@@ -15,5 +15,5 @@
     "utility",
     "UI"
   ],
-  "Changelog": "1.6.0: new Overview tab listing every tracked set across all jobs."
+  "Changelog": "1.7.0: Settings tab with export/import and changelog; fixed deleted sets still showing in the Overview."
 }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0
+- New **Settings** tab, next to Jobs and Overview. Everything from the old cog menu moved here, and the cog is gone.
+  - **About:** the version, where your data is saved, and this changelog.
+  - **Display**, **Ranking** and **Upgrade routes**.
+  - **Glamour Snapshot:** whether it's connected, how many sets are flagged, and "Stop flagging all".
+- **Your data:** Export JSON and Import JSON, like Glamour Snapshot.
+  - Export saves every job, set and setting to one file.
+  - Import adds the sets you don't have and skips the ones you already have.
+  - "Also replace my settings when importing" brings your settings over too.
+- Fixed: a deleted set could still show in the Overview. Saved data from before 1.2.0 could hold more than one entry for the same job. The Jobs page only showed the first, so sets in the others couldn't be seen or deleted there. Those entries are now combined into one per job when the plugin loads.
+- Deleting a set removes it wherever it's saved and stops flagging it. Removing a job removes all of its sets.
+- The Overview has a delete button on each set (hold Ctrl).
+
 ## 1.6.0
 - Two tabs at the top of the window: **Jobs** (the per-job view) and a new **Overview**.
 - Overview lists every tracked set across all jobs in one table. Each row shows the job icon, the set name, what it's compared with, done slots, Need, Upgrade, melds and average item level, with a flag toggle.

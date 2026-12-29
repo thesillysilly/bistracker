@@ -34,6 +34,50 @@ public class Configuration : IPluginConfiguration
     public BisEntry? EntryForJob(string job) =>
         Entries.FirstOrDefault(e => e.Job.Equals(job, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Removes a set wherever it is saved (and stops flagging it). Returns true if anything was removed.</summary>
+    public bool RemoveSet(Guid setId)
+    {
+        int removed = 0;
+        foreach (var e in Entries)
+            removed += e.Sets.RemoveAll(s => s.Id == setId);
+        FlaggedSets.Remove(setId);
+        return removed > 0;
+    }
+
+    /// <summary>Removes a job page and all its sets (every saved entry for that job).</summary>
+    public void RemoveJob(string job)
+    {
+        foreach (var e in Entries.Where(e => e.Job.Equals(job, StringComparison.OrdinalIgnoreCase)))
+            foreach (var s in e.Sets)
+                FlaggedSets.Remove(s.Id);
+        Entries.RemoveAll(e => e.Job.Equals(job, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Saved data from before 1.2.0 can hold several entries for the same job. The Jobs page only shows one of them,
+    /// so sets in the others could neither be seen nor deleted there. Combine them into one entry per job
+    /// (sets kept in order, duplicate ids dropped). Returns true if anything changed.
+    /// </summary>
+    public bool CombineDuplicateJobs()
+    {
+        bool changed = false;
+        var combined = new List<BisEntry>();
+        foreach (var group in Entries.GroupBy(e => e.Job.ToUpperInvariant()))
+        {
+            var keep = group.First();
+            foreach (var other in group.Skip(1))
+            {
+                keep.Sets.AddRange(other.Sets.Where(s => keep.Sets.All(k => k.Id != s.Id)));
+                changed = true;
+            }
+            combined.Add(keep);
+        }
+
+        if (changed)
+            Entries = combined;
+        return changed;
+    }
+
     public BisEntry GetOrCreateEntry(string job)
     {
         job = job.ToUpperInvariant();

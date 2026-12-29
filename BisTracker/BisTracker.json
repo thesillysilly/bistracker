@@ -1,0 +1,19 @@
+{
+  "Author": "your-name",
+  "Name": "BiS Tracker",
+  "Punchline": "Compare your equipped gear against imported xivgear BiS sets.",
+  "Description": "Import best-in-slot sets as xivgear.app JSON (single sets or whole sheets), group several BiS options per entry, filter by job, and see side by side which slots and materia you still need to change. Ranks each BiS option by how easy it is to reach from what you have equipped and in your bags/armoury chest.\n\nCommands:\n/bis - toggle the main window\n/bis import - open the import window",
+  "ApplicableVersion": "any",
+  "Tags": [
+    "gear",
+    "bis",
+    "xivgear",
+    "materia",
+    "ui"
+  ],
+  "CategoryTags": [
+    "utility",
+    "UI"
+  ],
+  "Changelog": "1.6.0: new Overview tab listing every tracked set across all jobs."
+}

@@ -1,0 +1,5 @@
+{"name":"RPR test sheet","job":"RPR","level":100,"sets":[
+ {"name":"Set A (normal)","items":{"Head":{"id":49608,"materia":[{"id":41772,"locked":false},{"id":41771,"locked":false}]},"Neck":{"id":49644,"materia":[{"id":41773,"locked":true},{"id":41771,"locked":true}]}},"food":49240},
+ {"name":"Separator","isSeparator":true},
+ {"name":"Set B (nulls)","items":{"Weapon":{"id":51017,"materia":[],"relicStats":{"crit":447,"dhit":null,"determination":447,"skillspeed":0}},"Head":{"id":49608,"materia":[{"id":-1,"locked":false},null]},"OffHand":null,"Body":{"id":null,"materia":[]}},"food":null,"level":null,"description":null}
+]}
